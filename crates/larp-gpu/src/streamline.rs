@@ -788,11 +788,31 @@ pub(crate) fn dlssg(on: bool, count: u32) -> bool {
     // SAFETY: options of the SDK's layout, alive for the call.
     let result = unsafe { (api.dlssg_set_options)(&viewport, &options) };
     said("slDLSSGSetOptions", result);
-    if result == 0 {
+    if on && result == WARN_OUT_OF_VRAM {
+        static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if !TOLD.swap(true, Relaxed) {
+            tracing::warn!(
+                "DLSS frame generation: on with the card's memory past its budget (Streamline result 39, a                  warning: the options are set); frames may come unevenly"
+            );
+        }
+    }
+    if result_ok(result) {
         GIVEN.store(key, Relaxed);
         tracing::debug!(on, count, "Streamline: DLSS-G options given");
     }
-    result == 0
+    result_ok(result)
+}
+
+/// `sl::Result::eWarnOutOfVRAM`: a warning, not a failure. The call did its work (options set,
+/// state filled) with the card's memory past its budget. Taken as a failure, the options were
+/// given again at every present and the state never read: Darner saw such a run show no
+/// generated frame at all (1,828 times in one run, #856/#788), and the status line and the F9
+/// panel's shown rate stopped.
+const WARN_OUT_OF_VRAM: i32 = 39;
+
+/// Whether a DLSS-G call's result means it did its work: 0, or [`WARN_OUT_OF_VRAM`].
+fn result_ok(result: i32) -> bool {
+    matches!(result, 0 | WARN_OUT_OF_VRAM)
 }
 
 /// DLSS-G's state: its status bits (`DLSSGStatus`, 0 fine), the frames it
@@ -817,5 +837,16 @@ pub(crate) fn dlssg_state() -> Option<(u32, u32, u32)> {
     // SAFETY: a state of the SDK's layout for it to write; no options.
     let result = unsafe { (api.dlssg_get_state)(&viewport, &mut state, std::ptr::null()) };
     said("slDLSSGGetState", result);
-    (result == 0).then_some((state.status, state.num_frames_actually_presented, state.num_frames_to_generate_max))
+    result_ok(result).then_some((state.status, state.num_frames_actually_presented, state.num_frames_to_generate_max))
+}
+
+#[cfg(test)]
+mod result_tests {
+    #[test]
+    fn out_of_vram_is_a_warning() {
+        assert!(super::result_ok(0));
+        assert!(super::result_ok(39));
+        assert!(!super::result_ok(1));
+        assert!(!super::result_ok(32));
+    }
 }
