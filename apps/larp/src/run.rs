@@ -151,6 +151,19 @@ pub fn run(
         && std::env::var("LARP_PROMPTS").ok().is_none_or(|v| !v.trim().eq_ignore_ascii_case("playstation"))
         && let Some(b) = build
     {
+        // The keys bindings.ini binds, not the stand-in pad's fixed ones (Q for the left
+        // shoulder and so on): read once here, so a key bound while playing shows after
+        // the next start. Without bindings.ini (keyboard = off): the stand-in pad's keys.
+        if let Some(bound) = larp_hle::modules::gameinput::prompt_keys() {
+            let bound: Vec<_> = bound
+                .into_iter()
+                .filter_map(|(name, keys)| {
+                    larp_core::pad::PadControl::ALL.iter().find(|c| format!("{c:?}") == name).map(|&c| (c, keys))
+                })
+                .collect();
+            println!("prompts        keyboard key caps: the keys bindings.ini binds ({} controls)", bound.len());
+            larp_game::prompts::use_bound_keys(bound);
+        }
         // SAFETY: the mapped image, before any title thread runs.
         match unsafe { larp_game::prompts::hook::install(&image, b.key_prompts, larp_game::prompts::Style::KeyCaps) } {
             Ok(()) => println!("prompts        keyboard key caps: hook placed"),

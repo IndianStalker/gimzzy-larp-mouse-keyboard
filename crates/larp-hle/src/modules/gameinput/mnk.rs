@@ -592,6 +592,124 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<PadState> {
 }
 
 
+/// The keys bound to each gamepad control, first choice first, for the
+/// keyboard key caps (`larp_game::prompts::use_bound_keys`); `None` while
+/// mouse and keyboard is off. Controls are named as `larp_core::pad::PadControl`
+/// names them. Sprint keys come after a control's own keys (A for `holda`/`tap`,
+/// the left stick for `click`/`hold`), so the first key shown stays the one the
+/// file binds. The right stick is listed only when keys push it. Ported from
+/// Darner (`mnk::prompt_keys`).
+pub fn prompt_keys() -> Option<Vec<(&'static str, Vec<u8>)>> {
+    config().map(bound_controls)
+}
+
+fn bound_controls(b: &Bindings) -> Vec<(&'static str, Vec<u8>)> {
+    const BUTTON_CONTROLS: [(u32, &str); 14] = [
+        (A, "A"),
+        (B, "B"),
+        (X, "X"),
+        (Y, "Y"),
+        (LEFT_SHOULDER, "LeftShoulder"),
+        (RIGHT_SHOULDER, "RightShoulder"),
+        (LEFT_STICK, "LeftStick"),
+        (RIGHT_STICK, "RightStick"),
+        (MENU, "Menu"),
+        (VIEW, "View"),
+        (UP, "Up"),
+        (DOWN, "Down"),
+        (LEFT, "Left"),
+        (RIGHT, "Right"),
+    ];
+    // In `AXES`' order.
+    const AXIS_CONTROLS: [&str; 10] = [
+        "LeftTrigger",
+        "RightTrigger",
+        "LeftStickLeft",
+        "LeftStickRight",
+        "LeftStickDown",
+        "LeftStickUp",
+        "RightStickLeft",
+        "RightStickRight",
+        "RightStickDown",
+        "RightStickUp",
+    ];
+    let sprint_on = match b.sprint_mode {
+        SprintMode::HoldA | SprintMode::TapA => A,
+        SprintMode::Click | SprintMode::HoldLs => LEFT_STICK,
+    };
+    let buttons = BUTTON_CONTROLS.iter().map(|&(bit, control)| {
+        let mut keys: Vec<u8> = b.buttons.iter().filter(|&&(_, on)| on == bit).map(|&(key, _)| key).collect();
+        if bit == sprint_on {
+            for &k in &b.sprint {
+                if !keys.contains(&k) {
+                    keys.push(k);
+                }
+            }
+        }
+        (control, keys)
+    });
+    let axes = AXIS_CONTROLS
+        .iter()
+        .zip(&b.axes)
+        .enumerate()
+        .filter(|(i, (_, keys))| *i < 6 || !keys.is_empty())
+        .map(|(_, (&control, keys))| (control, keys.clone()));
+    buttons.chain(axes).collect()
+}
+
+#[cfg(test)]
+mod prompt_key_tests {
+    use super::{bound_controls, parse};
+
+    fn of<'a>(list: &'a [(&'static str, Vec<u8>)], control: &str) -> Option<&'a Vec<u8>> {
+        list.iter().find(|(c, _)| *c == control).map(|(_, k)| k)
+    }
+
+    /// Gimzzy's shipped layout: the radio (left shoulder) is Tab, not the stand-in pad's Q.
+    #[test]
+    fn shipped_layout_names_its_own_keys() {
+        let b = parse("RT = Mouse1
+LT = Mouse2
+Sprint = Shift
+SprintMode = tap
+X = Space
+Y = F
+B = R
+RB = Q
+LB = Tab, WheelUp, WheelDown
+LS = Ctrl, C
+RS = Mouse3
+DpadRight = E
+View = V
+Menu = Esc
+A = Enter
+B = Backspace
+MoveUp = W
+").unwrap();
+        let list = bound_controls(&b);
+        assert_eq!(of(&list, "LeftShoulder"), Some(&vec![9, 0x0E, 0x0F]));
+        assert_eq!(of(&list, "RightShoulder"), Some(&vec![b'Q']));
+        assert_eq!(of(&list, "Y"), Some(&vec![b'F']));
+        assert_eq!(of(&list, "X"), Some(&vec![0x20]));
+        assert_eq!(of(&list, "RightTrigger"), Some(&vec![1]));
+        assert_eq!(of(&list, "A"), Some(&vec![13, 0x10]), "Enter first, sprint's Shift after");
+        assert_eq!(of(&list, "B"), Some(&vec![b'R', 8]));
+        assert_eq!(of(&list, "RightStickUp"), Some(&vec![b'I']), "default look keys");
+    }
+
+    #[test]
+    fn click_sprint_goes_after_the_left_stick() {
+        let b = parse("LS = Ctrl
+Sprint = Shift
+SprintMode = click
+LookUp = Up
+").unwrap();
+        let list = bound_controls(&b);
+        assert_eq!(of(&list, "LeftStick"), Some(&vec![0x11, 0x10]));
+        assert!(of(&list, "RightStickLeft").is_none(), "no look key: keeps the stick picture");
+    }
+}
+
 /// Whether `vk` is held in `keys`. The poll reports Shift, Ctrl and Alt by
 /// side only (`0xA0`..=`0xA5`, as devices do), so their generic keys
 /// (`0x10`..=`0x12`, the names Shift, Ctrl and Alt) are either side's.

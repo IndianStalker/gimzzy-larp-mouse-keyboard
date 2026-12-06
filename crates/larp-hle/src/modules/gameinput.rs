@@ -35,6 +35,7 @@ pub(crate) mod menumouse;
 pub(crate) mod mnk;
 mod mouse;
 pub(crate) use mnk::aim_settings;
+pub use mnk::prompt_keys;
 
 /// The F10 settings menu has the input.
 pub(crate) fn f10_open() -> bool {
