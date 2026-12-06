@@ -287,7 +287,86 @@ fn parse(file: &str) -> Result<Bindings, String> {
             b.axes[index].extend(keys);
         }
     }
+    default_look_keys(&mut b);
     Ok(b)
+}
+
+/// I, J, K and L push the right stick (as in Darner) when the file binds no
+/// look key: screens that read only the right stick, such as hot-wiring a
+/// car, then work on the keyboard with no edit. A key the file already uses
+/// for something else is left out.
+fn default_look_keys(b: &mut Bindings) {
+    // `AXES` 6..10: LookLeft, LookRight, LookDown, LookUp.
+    const LOOK: [(usize, u8); 4] = [(6, b'J'), (7, b'L'), (8, b'K'), (9, b'I')];
+    if LOOK.iter().any(|&(axis, _)| !b.axes[axis].is_empty()) {
+        return;
+    }
+    for (axis, vk) in LOOK {
+        let used = b.buttons.iter().any(|&(k, _)| k == vk) || b.sprint.contains(&vk) || b.axes.iter().any(|keys| keys.contains(&vk));
+        if !used {
+            b.axes[axis].push(vk);
+        }
+    }
+}
+
+#[cfg(test)]
+mod look_key_tests {
+    use super::parse;
+
+    #[test]
+    fn ijkl_by_default() {
+        let b = parse("MoveUp = W
+A = Enter
+").unwrap();
+        assert_eq!(b.axes[6], vec![b'J']);
+        assert_eq!(b.axes[7], vec![b'L']);
+        assert_eq!(b.axes[8], vec![b'K']);
+        assert_eq!(b.axes[9], vec![b'I']);
+    }
+
+    #[test]
+    fn own_look_keys_kept() {
+        let b = parse("LookUp = Up
+").unwrap();
+        assert!(b.axes[6].is_empty() && b.axes[7].is_empty() && b.axes[8].is_empty());
+        assert_eq!(b.axes[9].len(), 1);
+    }
+
+    #[test]
+    fn used_key_left_out() {
+        let b = parse("Y = I
+").unwrap();
+        assert!(b.axes[9].is_empty());
+        assert_eq!(b.axes[6], vec![b'J']);
+    }
+
+    #[test]
+    fn shipped_gimzzy_layout_gets_ijkl() {
+        let b = parse("MoveUp = W
+MoveLeft = A
+MoveDown = S
+MoveRight = D
+RT = Mouse1
+LT = Mouse2
+Sprint = Shift
+X = Space
+Y = F
+B = R
+RB = Q
+LB = Tab, WheelUp, WheelDown
+LS = Ctrl, C
+RS = Mouse3
+DpadRight = E
+DpadLeft = G, Left
+DpadUp = Up
+DpadDown = Down
+View = V
+Menu = Esc
+A = Enter
+B = Backspace
+").unwrap();
+        assert_eq!([&b.axes[6], &b.axes[7], &b.axes[8], &b.axes[9]], [&vec![b'J'], &vec![b'L'], &vec![b'K'], &vec![b'I']]);
+    }
 }
 
 /// The bindings, read once (`LARP_MNK_BINDINGS`); `None`: off.
@@ -439,9 +518,17 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<PadState> {
     let native = !free && crate::mouselook::installed() && crate::mouselook::menu_or_paused().is_none();
     crate::mouselook::set_captured(hwnd, native);
     let native = native && !crate::mouselook::radial_wheel_active();
+    // Captured, but the title's look has stopped running (a screen that reads
+    // only the right stick, such as hot-wiring a car): the raw mouse is the stick.
+    let stick_only = native && !crate::mouselook::look_running();
     let now = Instant::now();
     let elapsed = m.last.map_or(Duration::from_millis(8), |last| now.duration_since(last));
-    if native {
+    if stick_only {
+        if elapsed >= Duration::from_millis(8) {
+            m.update_look(crate::mouselook::take_raw(), now, elapsed, b.sensitivity);
+            m.last = Some(now);
+        }
+    } else if native {
         m.velocity = [0.0; 2];
         m.stick = [0.0; 2];
         m.centered = false;

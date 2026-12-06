@@ -215,6 +215,25 @@ fn take_delta(block: usize) -> (i32, i32) {
     (dx, dy)
 }
 
+/// How long the title's look may go without running before the mouse is
+/// given to the right stick instead.
+const LOOK_IDLE_US: u64 = 300_000;
+
+/// Whether the title's look ran lately. It does not while a screen reads
+/// only the right stick (the car hot-wiring dial, for one): the mouse then
+/// pushes the stick (`gameinput::mnk`), as Darner's stand-in stick did.
+pub fn look_running() -> bool {
+    let last = LAST_LOOK_US.load(Ordering::Relaxed);
+    last != 0 && now_us().saturating_sub(last) <= LOOK_IDLE_US
+}
+
+/// The raw counts gathered since the last call, for the stick while the
+/// look does not run. When the look runs again its first counts are dropped
+/// anyway (`STALE_US`), so the camera does not jump.
+pub fn take_raw() -> [i32; 2] {
+    [RAW_DX.swap(0, Ordering::AcqRel), RAW_DY.swap(0, Ordering::AcqRel)]
+}
+
 /// Whether the mouse is captured for the look now.
 pub fn captured() -> bool {
     CAPTURED.load(Ordering::Relaxed)
