@@ -50,12 +50,14 @@ File: `crates/larp-gpu/src/streamline.rs`.
 ## Install (ready-to-run zip)
 
 1. Close the game.
-2. In your GIMZZY larp folder, rename `bin\larp.exe` to `bin\larp-gimzzy-original.exe` (your backup).
-3. Copy `larp.exe` from the zip into `bin\`.
-4. Start the game as usual (`play.cmd`).
+2. Download `gimzzy-mouse-keyboard-v1.zip` from Releases and unzip **all of it into your GIMZZY larp folder**
+   (the folder with `play.cmd`).
+3. Double-click **`INSTALL.cmd`**. It backs up GIMZZY's `bin\larp.exe` as `bin\larp-gimzzy-original.exe`
+   and puts the fixed one in its place.
+4. Play as usual with `play.cmd`.
 
-To undo, put the backup back as `bin\larp.exe`. The file name stays `larp.exe`, so an NVIDIA driver profile
-you made for `larp.exe` keeps working.
+To go back to GIMZZY's own version, double-click **`UNINSTALL.cmd`**. The file name stays `larp.exe`, so an
+NVIDIA driver profile you made for `larp.exe` keeps working.
 
 To check it is running: the start window or `%APPDATA%\GimzzyLarp\logs\play.log` says
 `prompts        keyboard key caps: the keys bindings.ini binds (24 controls)` (with Keyboard icons on).
