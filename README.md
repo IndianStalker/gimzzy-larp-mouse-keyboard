@@ -1,3 +1,5 @@
+> **Modified version of the GIMZZY build of larp 2.0.0** (6 December 2026): fixes for mouse and keyboard (car hot-wiring dial, key-cap prompts) and for frame generation when video memory runs out. See [MOUSE-KEYBOARD.md](MOUSE-KEYBOARD.md). GIMZZY's notices below are unchanged.
+
 # larp
 
 A modified version of [VIctory](https://github.com/Marvisak/VIctory), a
